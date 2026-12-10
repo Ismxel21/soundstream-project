@@ -1,0 +1,17 @@
+---
+# Usuario rootless que ejecuta los contenedores (lo prepara podman_setup)
+streaming_user: sysadmin
+streaming_uid: 1000
+
+# Construccion de la imagen en VM1
+streaming_build_dir: /home/sysadmin/build/soundstream-api
+streaming_image: localhost/soundstream-api:latest
+streaming_container_name: soundstream-app
+streaming_memory: 1g
+
+# Conexion a PostgreSQL (CONFIRMAR con el Integrante 3)
+streaming_db_host: soundstream-db
+streaming_db_port: 5432
+streaming_db_name: soundstream
+streaming_db_user: soundstream
+# vault_db_password: se define cifrada con Ansible Vault (group_vars/)
