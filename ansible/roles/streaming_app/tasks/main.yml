@@ -1,17 +1,120 @@
 ---
-- name: Desplegar unidad Quadlet para streaming_app
-  ansible.builtin.template:
-    src: soundstream-app.container.j2
-    dest: /home/sysadmin/.config/containers/systemd/soundstream-app.container
-    owner: sysadmin
-    group: sysadmin
-    mode: "0644"
+- name: Desplegar el backend Tomcat de SoundStream
+  tags: [streaming_app]
+  block:
+    - name: Compilar el .war en el nodo de control (solo si falta)
+      ansible.builtin.command:
+        cmd: mvn -q clean package
+        chdir: "{{ playbook_dir }}/../backend"
+        creates: "{{ playbook_dir }}/../backend/target/soundstream.war"
+      delegate_to: localhost
+      become: false
+      run_once: true
 
-- name: Recargar daemon systemd de usuario para sysadmin
-  ansible.builtin.systemd:
-    daemon_reload: true
-    scope: user
-  become: true
-  become_user: sysadmin
-  environment:
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] | default(1000) }}"
+    - name: Verificar que el .war existe en el nodo de control
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../backend/target/soundstream.war"
+      delegate_to: localhost
+      become: false
+      register: streaming_war_local
+
+    - name: Abortar si falta el .war
+      ansible.builtin.assert:
+        that: streaming_war_local.stat.exists
+        fail_msg: "No se pudo generar backend/target/soundstream.war. Revisa que Maven y Java 17 esten instalados en el nodo de control."
+
+    - name: Verificar que la contrasena de la BD esta definida
+      ansible.builtin.assert:
+        that: soundstream_db_password is defined
+        fail_msg: "Falta soundstream_db_password (definirla cifrada en group_vars con Ansible Vault)."
+      no_log: true
+
+    - name: Crear directorios de construccion de la imagen
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ streaming_user }}"
+        group: "{{ streaming_user }}"
+        mode: "0755"
+      loop:
+        - "{{ streaming_build_dir }}"
+        - "{{ streaming_build_dir }}/target"
+
+    - name: Copiar el Containerfile
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../containers/Containerfile"
+        dest: "{{ streaming_build_dir }}/Containerfile"
+        owner: "{{ streaming_user }}"
+        group: "{{ streaming_user }}"
+        mode: "0644"
+      register: streaming_containerfile
+
+    - name: Copiar el .war
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../backend/target/soundstream.war"
+        dest: "{{ streaming_build_dir }}/target/soundstream.war"
+        owner: "{{ streaming_user }}"
+        group: "{{ streaming_user }}"
+        mode: "0644"
+      register: streaming_war
+
+    - name: Comprobar si la imagen ya existe
+      ansible.builtin.command: "podman image exists {{ streaming_image }}"
+      register: streaming_image_check
+      changed_when: false
+      failed_when: streaming_image_check.rc not in [0, 1]
+      become: true
+      become_user: "{{ streaming_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ streaming_uid }}"
+
+    - name: Construir la imagen de Tomcat
+      ansible.builtin.command: "podman build -t {{ streaming_image }} -f Containerfile ."
+      args:
+        chdir: "{{ streaming_build_dir }}"
+      when: >-
+        streaming_containerfile.changed or streaming_war.changed
+        or streaming_image_check.rc != 0
+      become: true
+      become_user: "{{ streaming_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ streaming_uid }}"
+      notify: Reiniciar soundstream-app
+
+    - name: Generar tomcat.env con las credenciales (0600)
+      ansible.builtin.template:
+        src: tomcat.env.j2
+        dest: "/home/{{ streaming_user }}/.config/containers/systemd/tomcat.env"
+        owner: "{{ streaming_user }}"
+        group: "{{ streaming_user }}"
+        mode: "0600"
+      no_log: true
+      notify: Reiniciar soundstream-app
+
+    - name: Desplegar unidad Quadlet para streaming_app
+      ansible.builtin.template:
+        src: soundstream-app.container.j2
+        dest: "/home/{{ streaming_user }}/.config/containers/systemd/soundstream-app.container"
+        owner: "{{ streaming_user }}"
+        group: "{{ streaming_user }}"
+        mode: "0644"
+      notify: Reiniciar soundstream-app
+
+    - name: Recargar daemon systemd de usuario
+      ansible.builtin.systemd:
+        daemon_reload: true
+        scope: user
+      become: true
+      become_user: "{{ streaming_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ streaming_uid }}"
+
+    - name: Arrancar el servicio de Tomcat
+      ansible.builtin.systemd:
+        name: soundstream-app.service
+        state: started
+        scope: user
+      become: true
+      become_user: "{{ streaming_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ streaming_uid }}"

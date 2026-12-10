@@ -1,14 +1,15 @@
 [Unit]
-Description=Contenedor Tomcat SoundStream
+Description=Contenedor Tomcat SoundStream (API REST)
+# CONFIRMAR con el Integrante 3 el nombre de la unidad de PostgreSQL
 After=soundstream-db.service
 Requires=soundstream-db.service
 
 [Container]
-Image=docker.io/library/tomcat:10.1-jdk17-temurin-jammy
-ContainerName=soundstream-app
+Image={{ streaming_image }}
+ContainerName={{ streaming_container_name }}
 Network=soundstream-net.network
-PublishPort=8080:8080
-Volume=/home/sysadmin/projects/soundstream/media:/usr/local/tomcat/webapps/media:Z
+EnvironmentFile=%h/.config/containers/systemd/tomcat.env
+PodmanArgs=--memory={{ streaming_memory }}
 
 [Service]
 Restart=always
