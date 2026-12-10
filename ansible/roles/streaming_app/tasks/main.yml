@@ -16,8 +16,8 @@
 
     - name: Verificar que la contrasena de la BD esta definida
       ansible.builtin.assert:
-        that: vault_db_password is defined
-        fail_msg: "Falta vault_db_password (definirla cifrada en group_vars con Ansible Vault)."
+        that: soundstream_db_password is defined
+        fail_msg: "Falta soundstream_db_password (definirla cifrada en group_vars con Ansible Vault)."
       no_log: true
 
     - name: Crear directorios de construccion de la imagen

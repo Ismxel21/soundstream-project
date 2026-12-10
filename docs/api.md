@@ -21,6 +21,8 @@ Respuesta `200 OK`:
 { "status": "UP", "service": "soundstream-api", "database": "UP" }
 ```
 
+Mientras la base de datos no esté configurada (sin `DB_URL`), responde `200` con `"database": "NOT_CONFIGURED"`.
+
 Respuesta `503 Service Unavailable` cuando PostgreSQL no responde (la usa la prueba de monitoreo):
 
 ```json
