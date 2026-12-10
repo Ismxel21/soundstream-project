@@ -6,7 +6,7 @@ streaming_uid: 1000
 # Construccion de la imagen en VM1
 streaming_build_dir: /home/sysadmin/build/soundstream-api
 streaming_image: localhost/soundstream-api:latest
-streaming_container_name: soundstream-app
+streaming_container_name: soundstream-api
 streaming_memory: 1g
 
 # Conexion a PostgreSQL (CONFIRMAR con el Integrante 3)
