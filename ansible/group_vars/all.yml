@@ -1,0 +1,4 @@
+---
+# Variables acordadas del proyecto SoundStream (no poner secretos en texto plano)
+soundstream_db_name: soundstream
+soundstream_db_user: admin_stream

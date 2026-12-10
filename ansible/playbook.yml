@@ -3,9 +3,15 @@
   hosts: all
   become: true
   roles:
-    - podman_setup
-    - security_hardening
-    - database
-    - streaming_app
-    - nginx_proxy
-    - monitoring
+    - role: podman_setup
+      tags: ["podman", "quadlet", "base"]
+    - role: security_hardening
+      tags: ["security", "hardening", "firewall", "selinux"]
+    - role: database
+      tags: ["database", "postgres"]
+    - role: streaming_app
+      tags: ["app", "tomcat", "streaming"]
+    - role: nginx_proxy
+      tags: ["nginx", "proxy"]
+    - role: monitoring
+      tags: ["monitoring", "munin", "backup"]
