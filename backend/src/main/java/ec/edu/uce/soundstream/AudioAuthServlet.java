@@ -4,7 +4,6 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 
 /**
@@ -15,14 +14,12 @@ import java.io.IOException;
 @WebServlet("/api/audio/*")
 public class AudioAuthServlet extends HttpServlet {
 
-    // TODO: confirmar con Integrante 3 la ruta interna (location "internal;" en Nginx)
+    // Debe coincidir con el "location /protected-media/ { internal; ... }" de Nginx
     private static final String INTERNAL_PREFIX = "/protected-media/";
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        HttpSession session = req.getSession(false);
-        if (session == null || session.getAttribute(LoginServlet.SESSION_USER) == null) {
-            JsonUtil.error(resp, HttpServletResponse.SC_UNAUTHORIZED, "Session required");
+        if (Auth.require(req, resp) == null) {
             return;
         }
 

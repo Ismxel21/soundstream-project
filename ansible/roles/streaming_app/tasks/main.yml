@@ -2,6 +2,15 @@
 - name: Desplegar el backend Tomcat de SoundStream
   tags: [streaming_app]
   block:
+    - name: Compilar el .war en el nodo de control (solo si falta)
+      ansible.builtin.command:
+        cmd: mvn -q clean package
+        chdir: "{{ playbook_dir }}/../backend"
+        creates: "{{ playbook_dir }}/../backend/target/soundstream.war"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
     - name: Verificar que el .war existe en el nodo de control
       ansible.builtin.stat:
         path: "{{ playbook_dir }}/../backend/target/soundstream.war"
@@ -12,7 +21,7 @@
     - name: Abortar si falta el .war
       ansible.builtin.assert:
         that: streaming_war_local.stat.exists
-        fail_msg: "Falta backend/target/soundstream.war. Ejecuta 'mvn clean package' en backend/ y repite."
+        fail_msg: "No se pudo generar backend/target/soundstream.war. Revisa que Maven y Java 17 esten instalados en el nodo de control."
 
     - name: Verificar que la contrasena de la BD esta definida
       ansible.builtin.assert:

@@ -11,14 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * POST /api/login  con cuerpo JSON {"username": "...", "password": "..."}
+ * POST /api/auth/login  con cuerpo JSON {"username": "...", "password": "..."}
  * STUB: solo acepta demo/demo.
  * TODO: reemplazar por consulta a PostgreSQL (DAO) y comparacion de hash de contrasena.
  */
-@WebServlet("/api/login")
+@WebServlet("/api/auth/login")
 public class LoginServlet extends HttpServlet {
-
-    static final String SESSION_USER = "user";
 
     static class LoginRequest {
         String username;
@@ -54,15 +52,7 @@ public class LoginServlet extends HttpServlet {
         if (old != null) {
             old.invalidate();
         }
-        HttpSession session = req.getSession(true);
-        session.setAttribute(SESSION_USER, in.username);
-
-        Map<String, Object> user = new LinkedHashMap<>();
-        user.put("id", 1);
-        user.put("username", in.username);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("authenticated", true);
-        body.put("user", user);
-        JsonUtil.write(resp, HttpServletResponse.SC_OK, body);
+        req.getSession(true).setAttribute(Auth.SESSION_USER, in.username);
+        JsonUtil.write(resp, HttpServletResponse.SC_OK, MeServlet.userBody(in.username));
     }
 }

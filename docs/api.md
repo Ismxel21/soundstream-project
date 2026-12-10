@@ -1,15 +1,17 @@
 # API de SoundStream (backend)
 
 Backend en Java 17 sobre Tomcat 10.1 (Jakarta Servlet 6), autenticación por sesión y acceso a PostgreSQL por JDBC.
-Responsable: Integrante 1. Consumidor principal: Integrante 2 (frontend).
+Responsable: Alessandro. Consumidor principal: Dome (frontend).
 
 ## Convenciones
 
 - **Origen único:** el navegador llama con rutas relativas (`/api/...`). Todo pasa por Cloudflare Tunnel y Nginx, así que no se necesita CORS.
-- **Prefijo:** todos los endpoints viven bajo `/api/`, y Nginx reenvía `/api/` a Tomcat con una sola regla.
-- **Formato:** `application/json` en peticiones y respuestas, salvo `/api/audio/{id}` (ver sección 4).
-- **Sesión:** la cookie de sesión la crea Tomcat en el login (`HttpOnly`; `Secure` cuando se sirve por HTTPS). El navegador la envía solo, incluso en el reproductor `<audio>`.
-- **Errores:** siempre JSON con el campo `error`, por ejemplo `{"error": "Invalid credentials"}`.
+- **Rutas de Nginx:** `/` sirve el frontend estático, `/api/` se reenvía a Tomcat (`soundstream-api:8080`) y `/protected-media/` es interna (`internal;`), solo para `X-Accel-Redirect`.
+- **Formato:** `application/json` en peticiones y respuestas, salvo `/api/audio/{id}` (ver sección 7).
+- **Sesión:** la cookie de sesión la crea Tomcat en el login (`HttpOnly`). El navegador la envía solo, incluso en el reproductor `<audio>`.
+- **Errores:** siempre JSON con el campo `error`, por ejemplo `{"error": "Session required"}`.
+- **Endpoints protegidos:** responden `401` si no hay sesión.
+- **Estado actual:** login, catálogo y búsqueda usan **datos de prueba** (usuario `demo`/`demo`, 5 canciones) hasta conectar PostgreSQL.
 
 ## 1. Estado del servicio
 
@@ -23,7 +25,7 @@ Respuesta `200 OK`:
 
 Mientras la base de datos no esté configurada (sin `DB_URL`), responde `200` con `"database": "NOT_CONFIGURED"`.
 
-Respuesta `503 Service Unavailable` cuando PostgreSQL no responde (la usa la prueba de monitoreo):
+Respuesta `503 Service Unavailable` cuando PostgreSQL no responde:
 
 ```json
 { "status": "DOWN", "service": "soundstream-api", "database": "DOWN", "error": "Database connection unavailable" }
@@ -31,41 +33,76 @@ Respuesta `503 Service Unavailable` cuando PostgreSQL no responde (la usa la pru
 
 ## 2. Iniciar sesión
 
-`POST /api/login` — público
-
-Cuerpo:
+`POST /api/auth/login` — público
 
 ```json
-{ "username": "usuario_demo", "password": "********" }
+{ "username": "demo", "password": "demo" }
 ```
 
 | Código | Cuándo | Cuerpo |
 |---|---|---|
-| 200 | Credenciales válidas; crea la sesión | `{"authenticated": true, "user": {"id": 1, "username": "usuario_demo"}}` |
+| 200 | Credenciales válidas; crea la sesión | `{"authenticated": true, "user": {"id": 1, "username": "demo"}}` |
 | 400 | JSON inválido o campos vacíos | `{"error": "Invalid request"}` |
 | 401 | Credenciales incorrectas | `{"authenticated": false, "error": "Invalid credentials"}` |
 
-## 3. Cerrar sesión (propuesto)
+## 3. Sesión actual
 
-`POST /api/logout` — requiere sesión. Responde `204 No Content` e invalida la sesión.
+`GET /api/auth/me` — el frontend lo llama al cargar la página para saber si hay sesión.
 
-## 4. Audio
+| Código | Cuerpo |
+|---|---|
+| 200 | `{"authenticated": true, "user": {"id": 1, "username": "demo"}}` |
+| 401 | `{"authenticated": false, "error": "Session required"}` |
+
+## 4. Cerrar sesión
+
+`POST /api/auth/logout` — requiere sesión. `204 No Content` e invalida la sesión; `401` si no había sesión.
+
+## 5. Catálogo
+
+`GET /api/songs?page=1&size=20` — requiere sesión
+
+- `page` empieza en 1 (por defecto 1). `size` va de 1 a 50 (por defecto 20).
+
+```json
+{
+  "page": 1, "size": 20, "total": 5,
+  "items": [ { "id": 1, "title": "Demo Track 1", "artist": "Demo Artist", "durationSeconds": 180 } ]
+}
+```
+
+Errores: `400` si `page` o `size` no son válidos, `401` sin sesión.
+
+## 6. Búsqueda
+
+`GET /api/search?q=texto` — requiere sesión
+
+Busca el texto en título o artista (sin distinguir mayúsculas), máximo 50 resultados.
+
+```json
+{ "query": "demo", "total": 3, "items": [ { "id": 1, "title": "Demo Track 1", "artist": "Demo Artist", "durationSeconds": 180 } ] }
+```
+
+Errores: `400` si falta `q`, `401` sin sesión.
+
+## 7. Audio
 
 `GET /api/audio/{id}` — requiere sesión
 
-- `id`: entero, identificador de la canción en la base de datos.
-- Tomcat solo **autoriza**: no envía el archivo. Si todo es válido responde `200` sin cuerpo y con la cabecera `X-Accel-Redirect` hacia una ruta interna de Nginx, y Nginx entrega el audio con soporte HTTP Range (`206 Partial Content`).
-- Para el frontend: basta `<audio src="/api/audio/12">`. El navegador gestiona los saltos de posición con Range.
+- `id`: entero, identificador de la canción (el mismo `id` del catálogo).
+- Tomcat solo **autoriza**: no envía el archivo. Si todo es válido responde `200` sin cuerpo y con la cabecera `X-Accel-Redirect` hacia `/protected-media/{id}.mp3`, y Nginx entrega el audio con soporte HTTP Range (`206 Partial Content`).
+- Para el frontend: basta `<audio src="/api/audio/1">`. El navegador gestiona los saltos de posición con Range.
 
 | Código | Cuándo |
 |---|---|
 | 200 | Autorizado (cuerpo vacío + `X-Accel-Redirect`; el cliente recibe el audio) |
 | 400 | `id` no numérico |
 | 401 | Sin sesión válida |
-| 403 | Sesión válida pero sin permiso sobre la pista |
-| 404 | La pista no existe |
+| 403 | Sesión válida pero sin permiso sobre la pista (pendiente de BD) |
+| 404 | La pista no existe (pendiente de BD) |
 
-## 5. Pendiente por definir
+## 8. Pendiente por definir
 
-- Catálogo de canciones, búsqueda y playlists: endpoints a acordar con el Integrante 2 (se agregan aquí al cerrarlos).
-- Ruta interna de `X-Accel-Redirect` (`internal;` en Nginx): a confirmar con el Integrante 3. No la ve el cliente.
+- Esquema SQL (usuarios y canciones) y algoritmo de hash de contraseñas: Jorge.
+- Reemplazar los datos de prueba por consultas a PostgreSQL.
+- Archivos de audio: nombre real en el volumen de Nginx (hoy se asume `{id}.mp3`).
